@@ -9,6 +9,7 @@
       <div class="actions">
         <NuxtLink class="cta" to="/p5">進入 p5.js</NuxtLink>
         <NuxtLink class="ghost" to="/three">進入 three.js</NuxtLink>
+        <NuxtLink class="ghost" to="/konbini">Konbini 海報</NuxtLink>
       </div>
     </div>
     <div class="hero-panel">
@@ -17,6 +18,7 @@
         <ul>
           <li>p5.js page 使用 global mode，像 OpenProcessing 一樣寫。</li>
           <li>three.js page 已經有基礎場景，可直接換模型。</li>
+          <li>Konbini 頁用 three.js 等角長方柱拼回原海報。</li>
         </ul>
       </div>
     </div>

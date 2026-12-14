@@ -18,5 +18,6 @@
     "three": "^0.182.0",
     "vue": "^3.5.27",
     "vue-router": "^4.6.4"
-  }
+  },
+  "packageManager": "yarn@4.9.1+sha224.4285002185abb91fe2b781f27fd1e078086c37a7b095f6ea4ee25971"
 }

@@ -1,12 +1,16 @@
 <template>
   <div class="app-shell">
-    <header class="app-header">
-      <NuxtLink class="brand" to="/">Creative Lab</NuxtLink>
-      <nav class="nav">
-        <NuxtLink to="/p5">p5.js Playground</NuxtLink>
-        <NuxtLink to="/three">three.js Playground</NuxtLink>
-      </nav>
-    </header>
+    <div class="header-reveal">
+      <header class="app-header">
+        <NuxtLink class="brand" to="/">Creative Lab</NuxtLink>
+        <nav class="nav">
+          <NuxtLink to="/p5">p5.js Playground</NuxtLink>
+          <NuxtLink to="/three">three.js Playground</NuxtLink>
+          <NuxtLink to="/konbini">Konbini</NuxtLink>
+          <NuxtLink to="/magic-door">Magic Door</NuxtLink>
+        </nav>
+      </header>
+    </div>
     <main class="app-main">
       <NuxtPage />
     </main>
@@ -27,6 +31,12 @@
   flex-direction: column;
 }
 
+.header-reveal {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
 .app-header {
   display: flex;
   justify-content: space-between;
@@ -35,9 +45,6 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(8, 8, 12, 0.9);
   backdrop-filter: blur(8px);
-  position: sticky;
-  top: 0;
-  z-index: 10;
 }
 
 .brand {
@@ -80,6 +87,31 @@
 
   .app-main {
     padding: 24px 18px 40px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .header-reveal {
+    position: fixed;
+    inset: 0 0 auto;
+  }
+
+  .app-header {
+    transform: translateY(-100%);
+    pointer-events: none;
+    transition: transform 200ms ease;
+  }
+
+  .header-reveal:hover .app-header,
+  .header-reveal:focus-within .app-header {
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-header {
+    transition: none;
   }
 }
 </style>
