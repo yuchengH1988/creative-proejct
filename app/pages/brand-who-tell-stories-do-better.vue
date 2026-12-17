@@ -18,6 +18,10 @@
 </template>
 
 <script setup lang="ts">
+// 進場幀率，數值越低，跳格感越明顯。滑鼠與觸控獨立更新。
+const entranceFps = 22
+const entranceDuration = 2.15
+
 const title = 'Brand Who Tell Stories Do Better'
 useHead({ title })
 const canvas = ref<HTMLCanvasElement>()
@@ -43,8 +47,11 @@ const layers = [
   { depth: 21, color: '#103797' },
 ]
 
-function drawWord(ctx: CanvasRenderingContext2D, word: typeof words[number]) {
-  const metrics = ctx.measureText(word.text)
+const measurements: TextMetrics[] = []
+
+function drawWord(ctx: CanvasRenderingContext2D, row: number) {
+  const word = words[row]!
+  const metrics = measurements[row] ??= ctx.measureText(word.text)
   const width = metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight
   const height = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent
   ctx.save()
@@ -76,7 +83,7 @@ let pointer: { x: number, y: number } | null = null
 let press: { x: number, y: number } | null = null
 let dragged = false
 let started = 0
-let lastTick = -1
+let lastEntranceFrame = -1
 let lastTime = 0
 
 function schedule() {
@@ -118,7 +125,7 @@ function replay(event?: MouseEvent) {
   if (event?.detail && dragged) return
   pointer = null
   started = performance.now()
-  lastTick = -1
+  lastEntranceFrame = -1
   for (const state of motion) {
     state.lift = 0
     state.tilt = 0
@@ -148,27 +155,51 @@ function followPointer(elapsed: number) {
   return moving
 }
 
-function drawSlice(ctx: CanvasRenderingContext2D, i: number, time: number, depth: number) {
-  const word = words[i]!
-  const { lift, tilt } = motion[i]!
-  // Delay the deeper colours so they trail each word into place.
-  const age = time - 0.17 - i * 0.2 - depth * 0.007
-  if (age < 0) return
-  const entry = Math.max(0, 1 - age / 0.34) ** 3
-  const impact = Math.max(0, age - 0.29)
-  const bounce = Math.sin(impact * 23) * Math.max(0, 1 - impact / 0.5) ** 3
-  const wave = Math.min(1, Math.max(0, (time - 1.55 - i * 0.045) / 0.34))
-  const direction = i % 2 ? 1 : -1
+function layerPosition(row: number, age: number, depth: number) {
+  const { lift, tilt } = motion[row]!
+  const direction = row % 2 ? 1 : -1
+  const localAge = Math.max(0, age - depth * 0.013)
+  const entry = Math.max(0, 1 - localAge / 0.34) ** 3
+  const impact = Math.max(0, localAge - 0.29)
+  return {
+    x: direction * entry * 245 + tilt * 10 + depth * (1 - tilt * 1.3),
+    y: -entry * 62 + depth * (1.12 + lift * 0.42),
+    angle: direction * entry * 0.35 + tilt * 0.12,
+    bounce: Math.sin(impact * 23) * Math.max(0, 1 - impact / 0.5) ** 3,
+  }
+}
+
+function drawBand(ctx: CanvasRenderingContext2D, row: number, time: number, layerIndex: number) {
+  const word = words[row]!
+  const age = time - 0.17 - row * 0.2
+  if (age <= 0) return
+
+  const layer = layers[layerIndex]!
+  const front = layerPosition(row, age, layers[layerIndex - 1]?.depth ?? 0)
+  const back = layerPosition(row, age, layer.depth)
+  const dx = back.x - front.x
+  const dy = back.y - front.y
+  // Sample by distance on the poster so fast, stretched trails stay solid.
+  const slices = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.8))
+  const { lift } = motion[row]!
+  const wave = Math.min(1, Math.max(0, (time - 1.55 - row * 0.045) / 0.34))
   const centerX = word.x + word.width / 2
   const centerY = word.y + word.height / 2
-  const x = direction * entry * 245 + tilt * 10 + depth * (1 - tilt * 1.3)
-  const y = -entry * 62 - 4 * Math.sin(wave * Math.PI) - lift * 9 + depth * (1.12 + lift * 0.42)
+  const rise = 4 * Math.sin(wave * Math.PI) + lift * 9
+
   ctx.save()
-  ctx.translate(centerX + x, centerY + y)
-  ctx.rotate(direction * entry * 0.35 + tilt * 0.12)
-  ctx.scale(1 + bounce * 0.09, 1 - bounce * 0.24)
-  ctx.translate(-centerX, -centerY)
-  drawWord(ctx, word)
+  ctx.translate(centerX + back.x, centerY + back.y - rise)
+  for (let slice = 0; slice < slices; slice++) {
+    ctx.save()
+    const fraction = slice / slices
+    const bounce = back.bounce + (front.bounce - back.bounce) * fraction
+    ctx.rotate(back.angle + (front.angle - back.angle) * fraction)
+    ctx.scale(1 + bounce * 0.09, 1 - bounce * 0.24)
+    ctx.translate(-centerX, -centerY)
+    drawWord(ctx, row)
+    ctx.restore()
+    ctx.translate(-dx / slices, -dy / slices)
+  }
   ctx.restore()
 }
 
@@ -178,23 +209,29 @@ function render(now: number) {
   if (!ctx) return
   const moving = followPointer(now - lastTime)
   lastTime = now
-  // Quantize only the entrance. Pointer movement stays responsive.
-  const tick = Math.min(26, Math.floor(Math.max(0, now - started) * 12 / 1000))
-  if (tick < 26 || moving) schedule()
-  if (tick === lastTick && !moving && frame) return
-  lastTick = tick
-  const time = tick / 12
-  ctx.setTransform(6, 0, 0, 6, 0, 0)
+  const elapsed = Math.max(0, now - started) / 1000
+  const entering = elapsed < entranceDuration
+  const tick = Math.floor(elapsed * entranceFps)
+  if (entering || moving) schedule()
+  if (entering && tick === lastEntranceFrame && !moving && !pointer) return
+  lastEntranceFrame = tick
+  const time = entering ? tick / entranceFps : entranceDuration
+
+  const surface = ctx.canvas
+  const scale = frame
+    ? Math.min(6, Math.max(2, Math.ceil(surface.clientWidth * window.devicePixelRatio / 236)))
+    : 6
+  if (surface.width !== 236 * scale) {
+    surface.width = 236 * scale
+    surface.height = 416 * scale
+  }
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
   ctx.clearRect(0, 0, 236, 416)
   ctx.font = '200px Agbalumo'
   ctx.letterSpacing = '-6px'
   for (let i = layers.length - 1; i >= 0; i--) {
-    const layer = layers[i]!
-    ctx.fillStyle = layer.color
-    const previous = layers[i - 1]?.depth ?? -0.5
-    for (let depth = layer.depth; depth > previous; depth -= 0.5) {
-      for (let row = 0; row < words.length; row++) drawSlice(ctx, row, time, depth)
-    }
+    ctx.fillStyle = layers[i]!.color
+    for (let row = 0; row < words.length; row++) drawBand(ctx, row, time, i)
   }
 
   ctx.save()
