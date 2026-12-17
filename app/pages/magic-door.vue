@@ -1,9 +1,20 @@
 <template>
   <section class="door-page" :class="{ 'is-still': still }">
     <h1 class="sr-only">Magic Door</h1>
-    <div ref="posterRef" class="poster">
+    <div
+      ref="posterRef"
+      class="poster"
+      @pointerdown="track"
+      @pointermove="track"
+      @pointerleave="clearPointer"
+      @pointercancel="clearPointer"
+      @pointerup="endTouch"
+    >
       <svg class="sheet" viewBox="0 0 1190 1600" aria-hidden="true">
         <defs>
+          <clipPath id="md-floor">
+            <rect x="0" :y="FLOOR_TOP" :width="DW" :height="FLOOR_BOT - FLOOR_TOP" />
+          </clipPath>
           <clipPath id="md-frame">
             <rect x="0" y="0" width="1190" height="1600" />
           </clipPath>
@@ -104,8 +115,10 @@
           <circle v-for="(bead, i) in beads" :key="`bead-${i}`" :cx="bead.x" :cy="bead.y" :r="bead.r" :fill="C.yellow" :stroke="C.line" stroke-width="1.55" />
 
           <g v-for="mirror in [false, true]" :key="`fan-${mirror}`" :transform="mirror ? 'translate(1190) scale(-1 1)' : undefined">
-            <path v-for="(cell, i) in fanCells" :key="i" :d="cell.d" :fill="cell.fill" />
-            <path :d="fanDividers" fill="none" :stroke="C.line" stroke-width="1.35" />
+            <g class="wheel">
+              <path v-for="(cell, i) in fanCells" :key="i" :d="cell.d" :fill="cell.fill" />
+              <path :d="fanDividers" fill="none" :stroke="C.line" stroke-width="1.35" />
+            </g>
             <path :d="fanRim" :stroke="C.yellow" fill="none" :stroke-width="fanRimWidth" />
             <path :d="fanOuterEdge" fill="none" :stroke="C.ink" stroke-width="1.5" />
             <path :d="fanInnerEdge" fill="none" :stroke="C.ink" stroke-width="1.35" />
@@ -141,14 +154,18 @@
             <circle :cx="EYE.l.x" :cy="EYE.y" :r="EYE.radius" :fill="C.olive" :stroke="C.yellow" :stroke-width="EYE.rim" />
             <g mask="url(#md-blink-l)">
               <path :d="eyeWhite(EYE.l.x, EYE.y)" fill="#f7f4ef" />
-              <path :d="pupil(EYE.l.x, EYE.y)" :fill="C.olive" />
-              <path :d="star4(EYE.l.x, EYE.y, 8, 2)" fill="#f7f4ef" />
+              <g ref="gazeL">
+                <path :d="pupil(EYE.l.x, EYE.y)" :fill="C.olive" />
+                <path :d="star4(EYE.l.x, EYE.y, 8, 2)" fill="#f7f4ef" />
+              </g>
             </g>
             <circle :cx="EYE.r.x" :cy="EYE.y" :r="EYE.radius" :fill="C.olive" :stroke="C.yellow" :stroke-width="EYE.rim" />
             <g mask="url(#md-blink-r)">
               <path :d="eyeWhite(EYE.r.x, EYE.y)" fill="#f7f4ef" />
-              <path :d="pupil(EYE.r.x, EYE.y)" :fill="C.olive" />
-              <path :d="star4(EYE.r.x, EYE.y, 8, 2)" fill="#f7f4ef" />
+              <g ref="gazeR">
+                <path :d="pupil(EYE.r.x, EYE.y)" :fill="C.olive" />
+                <path :d="star4(EYE.r.x, EYE.y, 8, 2)" fill="#f7f4ef" />
+              </g>
             </g>
             <g v-for="x in [EYE.l.x, EYE.r.x]" :key="x" fill="none" :stroke="C.ink" stroke-width="1.4">
               <circle :cx="x" :cy="EYE.y" :r="EYE.radius + EYE.rim / 2" />
@@ -158,19 +175,18 @@
 
           <circle :cx="SUN.cx" :cy="SUN.cy" :r="SUN.r" :fill="C.cyan" :stroke="C.line" stroke-width="1.55" />
 
-          <path
-            v-for="(cell, i) in floorCells"
-            :key="`flc-${i}`"
-            :d="cell.d"
-            :fill="cell.fill"
-          />
-          <path :d="floorDividers" fill="none" stroke="#163e43" stroke-width="1.2" />
-          <path :d="urchin(595, 1387, 43, 18)" :fill="C.ink" />
+          <g clip-path="url(#md-floor)">
+            <g ref="floor">
+              <path v-for="(cell, i) in floorCells" :key="i" :d="cell.d" :fill="cell.fill" />
+              <path :d="floorDividers" fill="none" stroke="#163e43" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+            </g>
+          </g>
+          <path class="spin center-spin" :d="urchin(595, 1387, 43, 18)" :fill="C.ink" />
           <circle cx="118" cy="1472" r="42" :fill="C.red" />
           <circle cx="1072" cy="1472" r="42" :fill="C.red" />
 
-          <path :d="urchin(220, 184, 43, 18)" :fill="C.ink" />
-          <path :d="urchin(970, 184, 43, 18)" :fill="C.ink" />
+          <path class="spin" :d="urchin(220, 184, 43, 18)" :fill="C.ink" />
+          <path class="spin reverse" :d="urchin(970, 184, 43, 18)" :fill="C.ink" />
           <path v-for="(mark, i) in sparkles" :key="`sp-${i}`" :d="mark.d" :fill="mark.fill" />
         </g>
 
@@ -358,8 +374,8 @@ const fanRimArc = (radius: number) =>
 const fanRim = fanRimArc(291);
 const fanOuterEdge = fanRimArc(291 + fanRimWidth / 2);
 const fanInnerEdge = fanRimArc(291 - fanRimWidth / 2);
-const fanSectors = 13;
-const fanAngle = (i: number) => fanStart + ((fanEnd - fanStart) * i) / fanSectors;
+const fanSectors = 26;
+const fanAngle = (i: number) => ((i / fanSectors) * 2 - 0.5) * Math.PI;
 const ripple = (radius: number) => 0.045 * Math.sin((radius * Math.PI) / 291);
 const sampleEdge = (from: number, to: number, sample: (t: number) => Pt) =>
   Array.from({ length: 7 }, (_, i) => sample(from + ((to - from) * i) / 6));
@@ -370,7 +386,7 @@ const fanDividers = [
   ...fanRadii.slice(1, -1).map((radius) =>
     linePath(Array.from({ length: fanSectors }, (_, i) => fanArc(radius, fanAngle(i), fanAngle(i + 1))).flat()),
   ),
-  ...Array.from({ length: fanSectors - 1 }, (_, i) =>
+  ...Array.from({ length: fanSectors }, (_, i) =>
     linePath(fanRadii.slice(0, -1).flatMap((radius, j) => fanSpoke(fanAngle(i + 1), radius, fanRadii[j + 1]))),
   ),
 ].join(" ");
@@ -441,8 +457,11 @@ const floorSpan = (y: number) => {
   const t = (y - FLOOR_TOP) / (FLOOR_BOT - FLOOR_TOP);
   return { left: 414 + (6 - 414) * t, right: 776 + (1184 - 776) * t };
 };
+// Project two extra rows above the horizon edge. Scaling by two rows
+// restores checker parity, so the wrap is invisible.
+const vanishingY = FLOOR_TOP - (FLOOR_BOT - FLOOR_TOP) * 181 / 408;
 const floorY = (i: number, rows: number) => {
-  const vp = 1260;
+  const vp = vanishingY;
   const d0 = FLOOR_TOP - vp;
   const d1 = FLOOR_BOT - vp;
   return vp + d0 * (d1 / d0) ** (i / rows);
@@ -451,19 +470,20 @@ const floorColumns = 8;
 const floorRows = 6;
 const floorX = (span: { left: number; right: number }, u: number) => span.left + (span.right - span.left) * u;
 const floorDividers = [
-  ...Array.from({ length: floorRows - 1 }, (_, i) => {
-    const y = floorY(i + 1, floorRows);
+  ...Array.from({ length: floorRows + 1 }, (_, i) => {
+    const y = floorY(i - 1, floorRows);
     const { left, right } = floorSpan(y);
     return `M ${fmt(left)} ${fmt(y)} H ${fmt(right)}`;
   }),
   ...Array.from({ length: floorColumns - 1 }, (_, i) => {
+    const start = floorY(-2, floorRows);
     const u = (i + 1) / floorColumns;
-    return `M ${fmt(floorX(floorSpan(FLOOR_TOP), u))} ${FLOOR_TOP} L ${fmt(floorX(floorSpan(FLOOR_BOT), u))} ${FLOOR_BOT}`;
+    return `M ${fmt(floorX(floorSpan(start), u))} ${start} L ${fmt(floorX(floorSpan(FLOOR_BOT), u))} ${FLOOR_BOT}`;
   }),
 ].join(" ");
 const floorCells = (() => {
   const cells: { d: string; fill: string }[] = [];
-  for (let r = 0; r < floorRows; r += 1) {
+  for (let r = -2; r < floorRows; r += 1) {
     const y0 = floorY(r, floorRows);
     const y1 = floorY(r + 1, floorRows);
     const a = floorSpan(y0);
@@ -533,7 +553,53 @@ const balls: Ball[] = [
   { x: 836, y: 863, r: 30, base: C.yellow, cap: C.green, a0: 2.45, a1: 4.4, phase: 2.5 },
 ];
 
-const deform = (pts: Pt[], time: number, phase: number, amp: number) => {
+const floor = ref<SVGGElement | null>(null);
+const gazeL = ref<SVGGElement | null>(null);
+const gazeR = ref<SVGGElement | null>(null);
+let pointer: Pt | null = null;
+let focus: Pt = [ARCH.cx, ARCH.cy];
+let influence = 0;
+let distanceTravelled = 0;
+
+function track(event: PointerEvent) {
+  if (!event.isPrimary || !posterRef.value) return;
+  const rect = posterRef.value.getBoundingClientRect();
+  pointer = [(event.clientX - rect.left) * DW / rect.width, (event.clientY - rect.top) * DH / rect.height];
+}
+
+function clearPointer() {
+  pointer = null;
+}
+
+function endTouch(event: PointerEvent) {
+  if (event.pointerType !== "mouse") clearPointer();
+}
+
+function moveGaze(eye: SVGGElement | null, x: number) {
+  const dx = focus[0] - x;
+  const dy = focus[1] - EYE.y;
+  const strength = influence / Math.hypot(dx, dy, 120);
+  eye?.setAttribute("transform", `translate(${dx * strength * 21} ${dy * strength * 15})`);
+}
+
+function updateScene(dt: number) {
+  const blend = 1 - Math.exp(-dt * 10);
+  if (pointer) {
+    if (influence < 0.01) focus = [...pointer];
+    focus[0] += (pointer[0] - focus[0]) * blend;
+    focus[1] += (pointer[1] - focus[1]) * blend;
+  }
+  influence += ((pointer ? 1 : 0) - influence) * blend;
+  moveGaze(gazeL.value, EYE.l.x);
+  moveGaze(gazeR.value, EYE.r.x);
+
+  const proximity = Math.max(0, 1 - Math.hypot(focus[0] - SUN.cx, focus[1] - SUN.cy) / 340);
+  distanceTravelled = (distanceTravelled + dt * (0.8 + 2.4 * influence * proximity)) % 2;
+  const scale = (floorY(distanceTravelled, floorRows) - vanishingY) / (FLOOR_TOP - vanishingY);
+  floor.value?.setAttribute("transform", `translate(595 ${vanishingY}) scale(${scale}) translate(-595 ${-vanishingY})`);
+}
+
+const deform = (pts: Pt[], time: number, phase: number, amp: number, planets: Ball[]) => {
   const n = pts.length;
   const out: Pt[] = [];
   for (let i = 0; i < n; i += 1) {
@@ -542,15 +608,29 @@ const deform = (pts: Pt[], time: number, phase: number, amp: number) => {
     const tx = next[0] - prev[0];
     const ty = next[1] - prev[1];
     const len = Math.hypot(tx, ty) || 1;
-    const wobble = Math.sin(time * 0.55) * Math.sin(i * 0.42 + phase) * amp;
-    out.push([pts[i][0] + (-ty / len) * wobble, pts[i][1] + (tx / len) * wobble]);
+    const [x, y] = pts[i];
+    const wave = Math.sin(y * 0.012 - time * 1.3 + phase) + 0.45 * Math.sin(x * 0.018 + time);
+    const dx = x - focus[0];
+    const dy = y - focus[1];
+    const push = influence * 0.65 * Math.exp(-(dx * dx + dy * dy) / 22000);
+    const wobble = wave * amp * Math.min(1, time);
+    let offsetX = dx * push - ty / len * wobble;
+    let offsetY = dy * push + tx / len * wobble;
+    for (const planet of planets) {
+      const px = x - planet.x;
+      const py = y - planet.y;
+      const pressure = Math.max(0, 1 - Math.hypot(px, py) / (planet.r * 3));
+      offsetX += px * pressure ** 2;
+      offsetY += py * pressure ** 2;
+    }
+    out.push([x + offsetX, y + offsetY]);
   }
   return out;
 };
 
-const drawRiver = (p: p5, time: number, lowerRiver: Path2D) => {
-  const outer = deform(riverOuter, time, 0.2, 7);
-  const holes = riverHoles.map((hole, index) => deform(hole, time, 1.1 + index, 5));
+const drawRiver = (p: p5, time: number, lowerRiver: Path2D, planets: Ball[]) => {
+  const outer = deform(riverOuter, time, 0.2, 7, planets);
+  const holes = riverHoles.map((hole, index) => deform(hole, time, 1.1 + index, 5, planets));
   const river = new Path2D([outer, ...holes].map((points) => roundedPath(points, 0.47)).join(" "));
   const ctx = p.drawingContext as CanvasRenderingContext2D;
   ctx.fillStyle = C.blue;
@@ -563,9 +643,14 @@ const drawRiver = (p: p5, time: number, lowerRiver: Path2D) => {
   ctx.fill(river, "evenodd");
 };
 
+const orbit = (ball: Ball, time: number): Ball => {
+  const x = ball.x + (Math.cos(time * 0.57 + ball.phase) - Math.cos(ball.phase)) * 12;
+  const y = ball.y + (Math.sin(time * 0.73 + ball.phase) - Math.sin(ball.phase)) * 16;
+  return { ...ball, x, y };
+};
+
 const drawBall = (p: p5, ball: Ball, time: number) => {
-  const x = ball.x + Math.sin(time * 0.42) * Math.cos(ball.phase) * 6;
-  const y = ball.y + Math.sin(time * 0.42) * Math.sin(ball.phase) * 7;
+  const { x, y } = ball;
   const ctx = p.drawingContext as CanvasRenderingContext2D;
   ctx.save();
   ctx.strokeStyle = C.ink;
@@ -576,7 +661,7 @@ const drawBall = (p: p5, ball: Ball, time: number) => {
   ctx.fill(disk);
   ctx.save();
   ctx.clip(disk);
-  const angle = (ball.a0 + ball.a1) / 2;
+  const angle = (ball.a0 + ball.a1) / 2 + time * (0.4 + ball.phase * 0.16);
   const cap = new Path2D();
   cap.arc(x + Math.cos(angle) * ball.r * 0.54, y + Math.sin(angle) * ball.r * 0.54, ball.r * 0.86, 0, Math.PI * 2);
   ctx.fillStyle = ball.cap;
@@ -594,6 +679,7 @@ const mountSketch = async () => {
 
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches || still.value;
   const p5Module = await import("p5");
+  if (posterRef.value !== poster) return;
   const P5 = p5Module.default;
 
   const resizeToHost = (instance: p5) => {
@@ -620,13 +706,15 @@ const mountSketch = async () => {
 
     p.draw = () => {
       const time = reduce ? 0 : p.millis() / 1000;
+      if (!reduce) updateScene(Math.min(p.deltaTime / 1000, 0.08));
       p.clear();
       const s = p.width / DW;
       p.push();
       p.scale(s);
       (p.drawingContext as CanvasRenderingContext2D).clip(portalMask);
-      drawRiver(p, time, lowerRiver);
-      for (const ball of balls) drawBall(p, ball, time);
+      const planets = balls.map((ball) => orbit(ball, time));
+      drawRiver(p, time, lowerRiver, reduce ? [] : planets);
+      for (const ball of planets) drawBall(p, ball, time);
       p.pop();
       if (reduce) p.noLoop();
     };
@@ -683,6 +771,7 @@ onBeforeUnmount(() => {
 }
 
 .poster {
+  touch-action: pinch-zoom;
   position: relative;
   width: min(100%, calc((100dvh - 32px) * 1190 / 1600));
   aspect-ratio: 1190 / 1600;
@@ -746,7 +835,31 @@ onBeforeUnmount(() => {
   }
 }
 
-.is-still .blink {
+@keyframes turn {
+  to { transform: rotate(360deg); }
+}
+
+/* The parent reflection reverses the right wheel. */
+.wheel {
+  transform-origin: -26px 1117px;
+  animation: turn 46s linear infinite;
+}
+
+.spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: turn 24s linear infinite;
+}
+
+.reverse {
+  animation-direction: reverse;
+}
+
+.center-spin {
+  animation-duration: 13s;
+}
+
+.is-still :is(.blink, .spin, .wheel) {
   animation: none;
 }
 
@@ -770,7 +883,7 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .blink {
+  :is(.blink, .spin, .wheel) {
     animation: none;
   }
 }
